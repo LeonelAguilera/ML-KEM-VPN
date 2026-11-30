@@ -22,7 +22,11 @@ END ENTITY;
 ARCHITECTURE behavioral OF base_case_multiply IS
     CONSTANT gamma: coeff_t := compute_mul_ntt_zeta(i);
 BEGIN
-    c0 <= (a0 * b0) + (a1 * b1 * gamma) WHEN (i MOD 2) = 0 ELSE
-          (a0 * b0) - (a1 * b1 * gamma);
+    sign_selection: IF (i MOD 2) = 0 GENERATE
+        c0 <= (a0 * b0) + (a1 * b1 * gamma);
+    ELSE GENERATE
+        c0 <= (a0 * b0) - (a1 * b1 * gamma);
+    END GENERATE;
+
     c1 <= (a0 * b1) + (a1 * b0);
 END ARCHITECTURE;

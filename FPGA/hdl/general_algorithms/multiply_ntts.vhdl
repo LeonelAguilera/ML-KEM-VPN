@@ -3,6 +3,7 @@ USE ieee.std_logic_1164.ALL;
 USE ieee.numeric_std.ALL;
 LIBRARY work;
 USE work.mlkem_types_pkg.ALL;
+USE work.ntt_helper_functions.ALL;
 
 ENTITY multiply_ntts IS
     PORT (
