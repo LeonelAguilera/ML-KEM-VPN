@@ -64,6 +64,7 @@ BEGIN
     -- --------------------------------------------------------------    
     main : PROCESS
         VARIABLE absorb_cnt : INTEGER := 0;
+        VARIABLE squeeze_cnt : INTEGER := 0;
     BEGIN
         test_runner_setup(runner, runner_cfg);  --Vunit test simulation starts
         WHILE done /= '1' LOOP
@@ -84,7 +85,17 @@ BEGIN
                         absorb <= '0';
                     END IF;                    
                 ELSE
-                    squeeze <= '1';
+                    REPORT "squeeze_cnt" & to_string(squeeze_cnt);
+                    IF squeeze_cnt < 3 THEN 
+                        squeeze <= '1';
+                        squeeze_cnt := squeeze_cnt + 1;
+                    ELSIF squeeze_cnt < 5 THEN
+                        squeeze <= '0';
+                        squeeze_cnt := squeeze_cnt + 1;
+                    ELSE 
+                        squeeze <= '0';
+                        squeeze_cnt := 0;
+                    END IF;
                 END IF;
 
                 IF squeeze = '1' AND out_ready = '1' THEN

@@ -33,10 +33,8 @@ USE work.keccak_types_pkg.ALL;
 -- data_out:    hashed output data, all data_out_size bytes are valid always
 --              The data_out array is filled starting from data_out(0)(0) upwards (kinda LSB ordering)
 --              (only throw them away when you know what you're doing)
--- next_in:     stays high as long as the unit is ready to read new input data and 
---              previous command was absorb or after reset
--- out_ready:   stays high as long as the current output is ready and unchanged and
---              previous command was squeeze
+-- next_in:     stays high as long as the unit is ready to read new input data
+-- out_ready:   stays high as long as the current output is ready
 -- busy:        busy-flag in case FSM is used 
 
 ENTITY keccak IS 
@@ -96,6 +94,7 @@ BEGIN
         VARIABLE squeeze_count : INTEGER;
         VARIABLE index_count : INTEGER;
         VARIABLE continue : STD_LOGIC;
+        VARIABLE new_out_ready : STD_LOGIC;
     BEGIN 
         IF RISING_EDGE(clk) THEN
             IF reset = '1' THEN
@@ -104,33 +103,44 @@ BEGIN
                 index_count := 0;
                 output_count := 0;
                 continue := '0';
+                new_out_ready := '0';
             ELSE 
-                out_ready <= '0';
-                IF squeeze = '1' THEN
-                    IF continue = '0' THEN 
-                        IF squeeze_count < 2 THEN 
-                            squeeze_count := squeeze_count + 1;
-                        ELSE 
-                            continue := '1';
-                        END IF;
-                    ELSE
-                        FOR index IN index_count TO data_out_size-1 LOOP
-                            IF output_count < 9 AND continue = '1' THEN
-                                data_out(index) <= dummy_out(output_count);
-                                output_count := output_count + 1;
-                                index_count := index_count + 1;
-                            ELSE 
-                                output_count := 0;
-                                squeeze_count := 0;
-                                continue := '0';
-                            END IF;
-                        END LOOP;
-                        IF index_count = data_out_size THEN
-                            out_ready <= '1';
-                            index_count := 0;
-                        END IF;
+                -- simulates delay before next output can be read (in reality 24 rounds of permutation)
+                IF continue = '0' THEN 
+                    IF squeeze_count < 2 THEN 
+                        squeeze_count := squeeze_count + 1;
+                    ELSE 
+                        continue := '1';
                     END IF;
                 END IF;
+
+                -- simulates interface
+                IF squeeze = '1' AND out_ready = '1' THEN
+                    new_out_ready := '0';
+                END IF;
+
+                IF new_out_ready = '0' AND continue = '1' THEN
+                    FOR index IN index_count TO data_out_size-1 LOOP
+                        IF output_count < 9 THEN
+                            data_out(index) <= dummy_out(output_count);
+                            output_count := output_count + 1;
+                            index_count := index_count + 1;
+                        ELSE 
+                            output_count := 0;
+                            squeeze_count := 0;
+                            continue := '0';
+                            EXIT;
+                        END IF;
+                    END LOOP;
+                    IF index_count = data_out_size THEN
+                        new_out_ready := '1';
+                        index_count := 0;
+                    ELSE 
+                        new_out_ready := '0';
+                    END IF;
+                END IF;
+
+                out_ready <= new_out_ready;
             END IF;
         END IF;
     END PROCESS;

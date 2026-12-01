@@ -22,7 +22,7 @@ ENTITY sample_poly_cbd IS
     );
     
     PORT (
-        b : IN  byte_array_t(64*eta DOWNTO 0);
+        b : IN  byte_array_t(64*eta-1 DOWNTO 0);
         f : OUT poly_t
     );
 END ENTITY sample_poly_cbd;
@@ -40,7 +40,7 @@ BEGIN
         FOR coeff_index IN f'RANGE LOOP
             x := 0;
             y := 0;
-            FOR j IN 0 TO eta LOOP
+            FOR j IN 0 TO eta-1 LOOP
                 IF bit_array(2*coeff_index*eta + j) = '1' THEN
                     x := x + 1;
                 END IF;
@@ -50,8 +50,8 @@ BEGIN
             END LOOP;
             diff := x-y;
 
-            f(coeff_index) <= STD_LOGIC_VECTOR(TO_SIGNED(diff, COEFF_WL)) when (diff > 0) else
-                              STD_LOGIC_VECTOR(TO_SIGNED(diff + MLKEM_Q, COEFF_WL));
+            f(coeff_index) <= STD_LOGIC_VECTOR(TO_UNSIGNED(diff, COEFF_WL)) when (diff >= 0) else
+                              STD_LOGIC_VECTOR(TO_UNSIGNED(diff + MLKEM_Q, COEFF_WL));
         END LOOP;
     END PROCESS;
 

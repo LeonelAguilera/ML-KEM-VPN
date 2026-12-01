@@ -80,7 +80,7 @@ BEGIN
     create_test : PROCESS
         CONSTANT number_of_tests    : INTEGER := 2;
 
-        TYPE test_array_t IS ARRAY (0 TO number_of_tests-1) of STD_LOGIC_VECTOR(0 TO number_of_bits-1);
+        TYPE test_array_t IS ARRAY (0 TO number_of_tests-1) of STD_LOGIC_VECTOR(number_of_bits-1 DOWNTO 0);
 
         VARIABLE input_array : test_array_t := (
             "11000",
