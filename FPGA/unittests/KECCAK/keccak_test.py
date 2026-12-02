@@ -23,6 +23,7 @@ lib = vu.add_library("lib")
 # Add VHDL files for the standard design
 lib.add_source_files(join(root, "hdl/mlkem_types_pkg.vhdl"))
 lib.add_source_files(join(root, "hdl/KECCAK/keccak_types_pkg.vhdl"))
+lib.add_source_files(join(root, "hdl/KECCAK/permutation.vhdl"))
 lib.add_source_files(join(root, "hdl/KECCAK/keccak.vhdl"))
 
 # Add testbench

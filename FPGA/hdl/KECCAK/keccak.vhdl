@@ -4,6 +4,22 @@
 --              input and output sizes as well as rates, this unit is called keccak.
 -- author:      Julia Müller
 
+-- ----------------------------------------------------------------------------------------
+-- HOW TO USE
+-- ----------------------------------------------------------------------------------------
+-- - set mode
+-- - reset for at least one cycle
+-- - apply input data and set absorb high
+-- - readin is acknowledged when next_in is high
+--   -> (while both absorb and next_in are high, data can be fed each clock cycle)
+-- - IMPORTANT: end of absorb is important for internal function and triggered by in_len < data_in_size,
+--              if input is a multiple of data_in_size give it one additional clock cycle with 
+--              absorb = '1' and in_len = 0
+-- - Set squeeze high as long as you need new output
+-- - Fresh data_out is indicated by out_ready
+--   -> (while both squeeze and out_ready are high, data can be read each clock cycle)
+-- ----------------------------------------------------------------------------------------
+
 LIBRARY IEEE;
 USE IEEE.STD_LOGIC_1164.ALL;
 USE IEEE.NUMERIC_STD.ALL;
@@ -22,10 +38,10 @@ USE work.keccak_types_pkg.ALL;
 --              active high reset
 --              -> for H, G, J, PRF: reset at start of each "function call"
 --              -> for XOF: reset only when new context is used
--- mode:        selects the SHA3 function that is used, defined in keccak_types_pkg
+-- mode:        selects the SHA3 function that is used, defined in keccak_types_pkg -> set before reset to apply it
 -- data_in:     input_data -> data_in_size bytes
 -- in_len:      length of valid bytes of current input = index of first invalid byte
---              (valid bytes are expected at LSB end)
+--              (valid bytes are expected at LSB end) -> used to signal end of absorb (and trigger internal padding and permutation)
 -- absorb:      set high to indicate that data_in is ready (next_in being high indicates that 
 --              entity is ready for next input)
 -- squeeze:     set high to indicate that data_out should be given
@@ -47,7 +63,7 @@ ENTITY keccak IS
         reset       : IN  STD_LOGIC;
         mode        : IN  keccac_mode_t;
         data_in     : IN  byte_array_t (data_in_size-1 DOWNTO 0);
-        in_len      : IN  NATURAL RANGE 1 TO data_in_size;
+        in_len      : IN  NATURAL RANGE 0 TO data_in_size;
         absorb      : IN  STD_LOGIC;
         squeeze     : IN  STD_LOGIC;
         data_out    : OUT byte_array_t (data_out_size-1 DOWNTO 0);
@@ -59,6 +75,7 @@ END ENTITY keccak;
 
 ARCHITECTURE dummy OF keccak IS 
     CONSTANT dummy_out : byte_array_t(8 DOWNTO 0) := ("11111111","00000000","11111110","00000011","11110000","00111110","00001111","00001110","00110010");
+    SIGNAL flag_absorb_done : STD_LOGIC;
 BEGIN
     busy <= '0';
 
@@ -72,6 +89,7 @@ BEGIN
             IF reset = '1' THEN
                 absorb_count := 0;
                 next_in <= '0';
+                flag_absorb_done <= '0';
             ELSE 
                 next_in <= '1';
                 IF absorb_count < 5 THEN
@@ -81,6 +99,12 @@ BEGIN
                     absorb_count := absorb_count + 1;
                 ELSE 
                     absorb_count := 0;
+                END IF;
+                IF absorb = '1' THEN
+                    flag_absorb_done <= '0';
+                    IF in_len < data_in_size THEN 
+                        flag_absorb_done <= '1';
+                    END IF;
                 END IF;
             END IF;
         END IF;
@@ -106,7 +130,7 @@ BEGIN
                 new_out_ready := '0';
             ELSE 
                 -- simulates delay before next output can be read (in reality 24 rounds of permutation)
-                IF continue = '0' THEN 
+                IF continue = '0' AND flag_absorb_done = '1' THEN 
                     IF squeeze_count < 2 THEN 
                         squeeze_count := squeeze_count + 1;
                     ELSE 
@@ -149,43 +173,35 @@ END ARCHITECTURE dummy;
 
 
 ARCHITECTURE behavioral OF keccak IS 
-    -- SIGNAL capacity : NATURAL;
-    -- SIGNAL keccak_buffer, perm_out : keccak_string_t;
-    -- SIGNAL round_index : NATURAL RANGE 0 TO KECCAK_N_R-1;
+    SIGNAL capacity : NATURAL;
+    SIGNAL keccak_buffer, perm_out : keccak_string_t;
+    SIGNAL round_index : NATURAL RANGE 0 TO KECCAK_N_R-1;
 BEGIN
     busy <= '1';
     -- -------------------------------------
     -- SUB ENTITY DEFINITION
     -- -------------------------------------
-    -- perm : ENTITY work.permutation
-    --     PORT MAP(
-    --         a_in        => keccak_buffer,
-    --         round_index => round_index,
-    --         a_out       => perm_out
-    --     );
+    perm : ENTITY work.permutation
+        PORT MAP(
+            a_in        => keccak_buffer,
+            round_index => round_index,
+            a_out       => perm_out
+        );
     
     -- -------------------------------------
-    -- MAIN PROCESS
+    -- ABSORB PROCESS
     -- -------------------------------------
-    -- PROCESS(clk)
-    -- BEGIN 
-    --     IF RISING_EDGE(clk) THEN
-    --         IF reset = '1' THEN
-    --         ELSE
-    --             CASE state IS 
-    --                 WHEN FULL_PERM => ------------------------------
-    --                     round_index <= round_index + 1;
-    --                     keccak_buffer <= perm_out;
-    --                     IF round_index >= KECCAK_N_R THEN -- full permutation done
-    --                         state <= READY;
-    --                     END IF;
-    --                 WHEN READY => ----------------------------------
-
-    --                 WHEN IDLE => ----------------------------------- 
-    --                 WHEN OTHERS => --------------------------------- 
-    --             END CASE;
-    --         END IF;
-    --     END IF;
-    -- END PROCESS;
+    PROCESS(clk)
+        VARIABLE absorb_count : INTEGER;
+    BEGIN 
+        IF RISING_EDGE(clk) THEN
+            IF reset = '1' THEN
+                absorb_count := 0;
+                next_in <= '0';
+            ELSE 
+                
+            END IF;
+        END IF;
+    END PROCESS;
 
 END ARCHITECTURE behavioral;

@@ -33,6 +33,7 @@ ARCHITECTURE behavioral OF keccak_tb is
     SIGNAL next_in      : STD_LOGIC;
     SIGNAL out_ready    : STD_LOGIC;
     SIGNAL busy         : STD_LOGIC;
+    SIGNAL in_len       : NATURAL RANGE 0 TO 2;
 
     SIGNAL absorb_done  : STD_LOGIC := '0';
     SIGNAL reset_done   : STD_LOGIC := '0';
@@ -50,7 +51,7 @@ BEGIN
             reset       => reset,
             mode        => mode_h,
             data_in     => dummy_in,
-            in_len      => 1,
+            in_len      => in_len,
             absorb      => absorb,
             squeeze     => squeeze,
             data_out    => data_out,
@@ -77,25 +78,28 @@ BEGIN
                 reset <= '0';
                 IF absorb_done = '0' THEN
                     absorb <= '1';
+                    in_len <= 2;
                     IF absorb = '1' AND next_in = '1' THEN
                         absorb_cnt := absorb_cnt + 1;
                         IF absorb_cnt = 2 THEN
                             absorb_done <= '1';
+                            in_len <= 0;
                         END IF;
-                        absorb <= '0';
                     END IF;                    
                 ELSE
-                    REPORT "squeeze_cnt" & to_string(squeeze_cnt);
-                    IF squeeze_cnt < 3 THEN 
-                        squeeze <= '1';
-                        squeeze_cnt := squeeze_cnt + 1;
-                    ELSIF squeeze_cnt < 5 THEN
-                        squeeze <= '0';
-                        squeeze_cnt := squeeze_cnt + 1;
-                    ELSE 
-                        squeeze <= '0';
-                        squeeze_cnt := 0;
-                    END IF;
+                    absorb <= '0';
+                END IF;
+
+                
+                IF squeeze_cnt < 3 THEN 
+                    squeeze <= '1';
+                    squeeze_cnt := squeeze_cnt + 1;
+                ELSIF squeeze_cnt < 5 THEN
+                    squeeze <= '0';
+                    squeeze_cnt := squeeze_cnt + 1;
+                ELSE 
+                    squeeze <= '0';
+                    squeeze_cnt := 0;
                 END IF;
 
                 IF squeeze = '1' AND out_ready = '1' THEN
