@@ -8,8 +8,10 @@ ENTITY kpke_decrypt_ctrl IS
         clk : IN STD_LOGIC;
         start : IN STD_LOGIC;
         k     : IN INTEGER RANGE 2 TO 4;
+
+        k_latched : OUT INTEGER RANGE 2 TO 4;   -- k sampled at start, for the datapath
         op_start : OUT STD_LOGIC;
-        
+
         op_code : OUT INTEGER RANGE 0 TO 8;
 
         poly_index : OUT INTEGER RANGE 0 TO 3;
@@ -40,7 +42,7 @@ ARCHITECTURE rtl OF kpke_decrypt_ctrl IS
         subtract_v,     -- 7
         pack_message    -- 8
     );
-    
+
     SIGNAL state : state_t := idle;
     SIGNAL step  : step_t  := decode_sk;
 
@@ -52,6 +54,7 @@ ARCHITECTURE rtl OF kpke_decrypt_ctrl IS
         done       <= '1' WHEN state = finish   ELSE '0';
         op_code    <= step_t'pos(step);
         poly_index <= idx;
+        k_latched  <= k_reg;
 
         fsm : PROCESS (clk)
         BEGIN

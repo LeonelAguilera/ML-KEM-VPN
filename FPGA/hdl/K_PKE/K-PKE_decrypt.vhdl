@@ -4,6 +4,11 @@ Use ieee.numeric_std.All;
 Use work.mlkem_types_pkg.all;
 Use work.kpke_types_pks.all;
 
+-- K-PKE.Decrypt (FIPS 203, Algorithm 15)
+-- Byte arrays are (N-1 DOWNTO 0) with FIPS byte i at index i (team convention).
+-- Buffers are sized for k = 4; smaller k uses only the low bytes.
+-- k is sampled at start; dk and ciphertext must stay stable until done.
+
 ENTITY kpke_decrypt IS
   PORT (
     clk : IN STD_LOGIC;
@@ -15,7 +20,6 @@ ENTITY kpke_decrypt IS
 
     m : OUT byte_array_t(KPKE_SEED_BYTES - 1 DOWNTO 0);
     done : OUT std_logic
-
   ) ;
 END kpke_decrypt;
 
@@ -35,7 +39,7 @@ ARCHITECTURE rtl OF kpke_decrypt IS
 
 
   --dk slice for s_hat[poly_index]
-  SIGNAL dk_sel : byte_array_t(0 TO 32*12 - 1);
+  SIGNAL dk_sel : byte_array_t(32*12 - 1 DOWNTO 0);
   SIGNAL s_dec  : poly_t;
 
     -- ciphertext slices: c1 part for u[poly_index], c2 part for v
@@ -43,7 +47,7 @@ ARCHITECTURE rtl OF kpke_decrypt IS
   SIGNAL c1_11 : byte_array_t(32*11 - 1 DOWNTO 0);
   SIGNAL c2_4  : byte_array_t(32*4 - 1 DOWNTO 0);
   SIGNAL c2_5  : byte_array_t(32*5 - 1 DOWNTO 0);
-  
+
   -- decode + decompress chains
   SIGNAL u_dec10, u_dec11, u_10, u_11 : poly_t;
   SIGNAL v_dec4,  v_dec5,  v_4,  v_5  : poly_t;
@@ -54,7 +58,7 @@ ARCHITECTURE rtl OF kpke_decrypt IS
   SIGNAL mul_a, mul_out   : poly_t;
   SIGNAL as_a, as_b, as_r : poly_t;
   SIGNAL as_sub           : STD_LOGIC;
-  
+
   -- message packing
   SIGNAL w_comp : poly_t;
   SIGNAL m_enc  : byte_array_t(KPKE_SEED_BYTES - 1 DOWNTO 0);
@@ -86,8 +90,9 @@ BEGIN
       END IF;
     END LOOP;
   END PROCESS dk_select;
-    
-    dec_sk : ENTITY work.byte_decode GENERIC MAP (d => 12) PORT MAP (b => dk_sel, f => s_dec); -- we could have problem over here(in byte_decode, d 0 to 11) 
+
+  -- byte_decode only accepts d = 0..11 (generic range), ByteDecode_12 needs d = 12
+    dec_sk : ENTITY work.byte_decode GENERIC MAP (d => 12) PORT MAP (b => dk_sel, f => s_dec);
 
   --Slicing ciphertexts, with c1 and c2
   --   c1 = c[0 .. 32*du*k - 1], u[i] at offset 32*du*i
@@ -110,10 +115,8 @@ BEGIN
         END IF;
         c2_5 <= ciphertext(1567 DOWNTO 1408);     -- 32*11*4, only for k = 4
   END PROCESS c_select;
-  -- byte_decode / sample_poly_cbd ports are currently 32*d+1 / 64*eta+1 bytes
-  -- (one more than FIPS 203): K-PKE appends one zero byte to match them.
-  
 
+  -- byte_decode now takes exactly 32*d bytes, so no padding is needed
   dec_u10 : ENTITY work.byte_decode GENERIC MAP (d => 10) PORT MAP (b => c1_10, f => u_dec10);
   dec_u11 : ENTITY work.byte_decode GENERIC MAP (d => 11) PORT MAP (b => c1_11, f => u_dec11);
   dcp_u10 : ENTITY work.decompress  GENERIC MAP (d => 10) PORT MAP (y => u_dec10, decomp => u_10);
@@ -124,29 +127,29 @@ BEGIN
   dcp_v4  : ENTITY work.decompress  GENERIC MAP (d => 4)  PORT MAP (y => v_dec4, decomp => v_4);
   dcp_v5  : ENTITY work.decompress  GENERIC MAP (d => 5)  PORT MAP (y => v_dec5, decomp => v_5);
 
-  -- Shared arithmetic
-  ntt_in <= u(poly_index);
-  mul_a  <= s_hat(poly_index);
+    -- Shared arithmetic
+    ntt_in <= u(poly_index);
+    mul_a  <= s_hat(poly_index);
 
-  ntt_i  : ENTITY work.ntt           PORT MAP (f => ntt_in, fp => ntt_out);
-  intt_i : ENTITY work.ntt_inv       PORT MAP (f => acc,    fp => intt_out);
-  mul_i  : ENTITY work.multiply_ntts PORT MAP (f => mul_a, g => ntt_in, h => mul_out);
+    ntt_i  : ENTITY work.ntt           PORT MAP (f => ntt_in, fp => ntt_out);
+    intt_i : ENTITY work.ntt_inv       PORT MAP (f => acc,    fp => intt_out);
+    mul_i  : ENTITY work.multiply_ntts PORT MAP (f => mul_a, g => ntt_in, h => mul_out);
 
-  -- MUL_ACC: acc + s_hat[i] x u_hat[i]      SUBTRACT_V: v - acc
-  as_sub <= '1' WHEN op_code = DEC_OP_SUBTRACT_V ELSE '0';
-  as_a   <= v   WHEN op_code = DEC_OP_SUBTRACT_V ELSE acc;
-  as_b   <= acc WHEN op_code = DEC_OP_SUBTRACT_V ELSE mul_out;
+    -- MUL_ACC: acc + s_hat[i] x u_hat[i]      SUBTRACT_V: v - acc
+    as_sub <= '1' WHEN op_code = DEC_OP_SUBTRACT_V ELSE '0';
+    as_a   <= v   WHEN op_code = DEC_OP_SUBTRACT_V ELSE acc;
+    as_b   <= acc WHEN op_code = DEC_OP_SUBTRACT_V ELSE mul_out;
 
-  addsub : FOR n IN 0 TO MLKEM_N - 1 GENERATE              -- "+" and "-" from mlkem_types_pkg
-      as_r(n) <= as_a(n) - as_b(n) WHEN as_sub = '1' ELSE
-                 as_a(n) + as_b(n);
+    addsub : FOR n IN 0 TO MLKEM_N - 1 GENERATE              -- "+" and "-" from mlkem_types_pkg
+        as_r(n) <= as_a(n) - as_b(n) WHEN as_sub = '1' ELSE
+                   as_a(n) + as_b(n);
     END GENERATE addsub;
-    
+
     -- m = ByteEncode_1(Compress_1(w)), w is held in acc
     cmp_m : ENTITY work.compress    GENERIC MAP (d => 1) PORT MAP (x => acc, comp => w_comp);
     enc_m : ENTITY work.byte_encode GENERIC MAP (d => 1) PORT MAP (f => w_comp, b => m_enc);
 
--- Datapath: executes one op per op_start, answers next cycle
+    -- Datapath: executes one op per op_start, answers next cycle
     datapath : PROCESS (clk)
     BEGIN
         IF rising_edge(clk) THEN
@@ -199,4 +202,5 @@ BEGIN
     END PROCESS datapath;
 
     m <= m_reg;
+
 END rtl ; -- rtl
