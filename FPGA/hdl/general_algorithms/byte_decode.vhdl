@@ -18,7 +18,7 @@ USE work.mlkem_types_pkg.ALL;
 
 ENTITY byte_decode IS 
     GENERIC (
-        d : NATURAL RANGE 0 TO 11
+        d : NATURAL RANGE 1 TO 12
     );
 
     PORT (
