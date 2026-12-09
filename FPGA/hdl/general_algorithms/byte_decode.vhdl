@@ -34,10 +34,16 @@ BEGIN
 
     PROCESS(bit_array)
         VARIABLE temp : coeff_t;
+        VARIABLE calc_temp : integer;
     BEGIN
         FOR coeff_index IN f'RANGE LOOP
             temp := (OTHERS => '0');
             temp(d-1 DOWNTO 0) := bit_array((coeff_index+1)*d-1 DOWNTO coeff_index*d); 
+            -- modulo q if needed
+            IF to_integer(unsigned(temp)) > MLKEM_Q THEN 
+                calc_temp := to_integer(unsigned(temp)) - MLKEM_Q;
+                temp := std_logic_vector(to_unsigned(calc_temp, COEFF_WL));
+            END IF;
 
             f(coeff_index) <= temp;
         END LOOP;

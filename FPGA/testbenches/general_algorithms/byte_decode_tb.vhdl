@@ -19,7 +19,7 @@ ENTITY tb_decode IS
 END ENTITY;
 
 ARCHITECTURE behavioral OF tb_decode is
-    CONSTANT number_of_bits     : NATURAL := 5;
+    CONSTANT number_of_bits     : NATURAL := 12;
 
     TYPE test_data IS RECORD
         f   : poly_t;
@@ -78,13 +78,30 @@ BEGIN
     -- Create test data
     -- --------------------------------------------------------------
     create_test : PROCESS
-        CONSTANT number_of_tests    : INTEGER := 2;
+        CONSTANT number_of_tests    : INTEGER := 3;
 
         TYPE test_array_t IS ARRAY (0 TO number_of_tests-1) of STD_LOGIC_VECTOR(number_of_bits-1 DOWNTO 0);
 
+        -- VARIABLE input_array : test_array_t := (
+        --     "11000",
+        --     "10001"
+        -- );
+
+        -- VARIABLE ref_array : test_array_t := (
+        --     "11000",
+        --     "10001"
+        -- );
+
         VARIABLE input_array : test_array_t := (
-            "11000",
-            "10001"
+            "110000110001",
+            "100011010101",
+            "111111111111"
+        );
+
+        VARIABLE ref_array : test_array_t := (
+            "110000110001",
+            "100011010101",
+            "001011111110"
         );
 
         VARIABLE bit_array      : STD_LOGIC_VECTOR(32*8*number_of_bits-1 DOWNTO 0);
@@ -94,7 +111,7 @@ BEGIN
             done <= '1';
         ELSE
             FOR i IN 0 TO 255 LOOP  
-                ref_data.f(i) <= (COEFF_WL-1 DOWNTO number_of_bits => '0') & input_array(data_count);
+                ref_data.f(i) <= (COEFF_WL-1 DOWNTO number_of_bits => '0') & ref_array(data_count);
                 bit_array((i+1)*number_of_bits-1 DOWNTO i*number_of_bits) := input_array(data_count);
             END LOOP;
             ref_data.b <= bitstobytes(bit_array);
