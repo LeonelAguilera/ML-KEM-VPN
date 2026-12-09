@@ -13,7 +13,7 @@ PACKAGE keccak_types_pkg IS
     CONSTANT KECCAK_B       : POSITIVE := 1600;                                 -- permutation width
     CONSTANT KECCAK_W       : POSITIVE := INTEGER(KECCAK_B/25);                 -- lane size
     CONSTANT KECCAK_L       : POSITIVE := INTEGER(CEIL(LOG2(REAL(KECCAK_W))));  -- binary log of lane size
-    CONSTANT KECCAK_N_R     : POSITIVE := 24;                                   -- total round number -> max round_index
+    CONSTANT KECCAK_N_R     : POSITIVE := 24;                                   -- total round number -> max round_index+1
 
     -----------------------------------------------------------
     -- TYPES

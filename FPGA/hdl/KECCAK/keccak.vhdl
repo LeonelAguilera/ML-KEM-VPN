@@ -73,6 +73,8 @@ ENTITY keccak IS
     );
 END ENTITY keccak;
 
+-- ----------------------------------------------------------------------------------------
+
 ARCHITECTURE dummy OF keccak IS 
     CONSTANT dummy_out : byte_array_t(8 DOWNTO 0) := ("11111111","00000000","11111110","00000011","11110000","00111110","00001111","00001110","00110010");
     SIGNAL flag_absorb_done : STD_LOGIC;
@@ -114,20 +116,20 @@ BEGIN
     -- SQUEEZE PROCESS
     -- -------------------------------------
     PROCESS(clk)
-        VARIABLE output_count : INTEGER;
-        VARIABLE squeeze_count : INTEGER;
         VARIABLE index_count : INTEGER;
+        VARIABLE squeeze_count : INTEGER;
+        VARIABLE output_count : INTEGER;
         VARIABLE continue : STD_LOGIC;
-        VARIABLE new_out_ready : STD_LOGIC;
+        VARIABLE var_out_ready : STD_LOGIC;
     BEGIN 
         IF RISING_EDGE(clk) THEN
             IF reset = '1' THEN
                 squeeze_count := 0;
                 out_ready <= '0';
-                index_count := 0;
                 output_count := 0;
+                index_count := 0;
                 continue := '0';
-                new_out_ready := '0';
+                var_out_ready := '0';
             ELSE 
                 -- simulates delay before next output can be read (in reality 24 rounds of permutation)
                 IF continue = '0' AND flag_absorb_done = '1' THEN 
@@ -140,44 +142,56 @@ BEGIN
 
                 -- simulates interface
                 IF squeeze = '1' AND out_ready = '1' THEN
-                    new_out_ready := '0';
+                    var_out_ready := '0';
                 END IF;
 
-                IF new_out_ready = '0' AND continue = '1' THEN
-                    FOR index IN index_count TO data_out_size-1 LOOP
-                        IF output_count < 9 THEN
-                            data_out(index) <= dummy_out(output_count);
-                            output_count := output_count + 1;
+                IF var_out_ready = '0' AND continue = '1' THEN
+                    FOR index IN output_count TO data_out_size-1 LOOP
+                        IF index_count < 9 THEN
+                            data_out(index) <= dummy_out(index_count);
                             index_count := index_count + 1;
+                            output_count := output_count + 1;
                         ELSE 
-                            output_count := 0;
+                            index_count := 0;
                             squeeze_count := 0;
                             continue := '0';
                             EXIT;
                         END IF;
                     END LOOP;
-                    IF index_count = data_out_size THEN
-                        new_out_ready := '1';
-                        index_count := 0;
+                    IF output_count = data_out_size THEN
+                        var_out_ready := '1';
+                        output_count := 0;
                     ELSE 
-                        new_out_ready := '0';
+                        var_out_ready := '0';
                     END IF;
                 END IF;
 
-                out_ready <= new_out_ready;
+                out_ready <= var_out_ready;
             END IF;
         END IF;
     END PROCESS;
 
 END ARCHITECTURE dummy;
 
+-- ----------------------------------------------------------------------------------------
 
 ARCHITECTURE behavioral OF keccak IS 
+    CONSTANT max_rate : NATURAL := 1344;
     SIGNAL capacity : NATURAL;
     SIGNAL keccak_buffer, perm_out : keccak_string_t;
     SIGNAL round_index : NATURAL RANGE 0 TO KECCAK_N_R-1;
+    SIGNAL rate : NATURAL RANGE 1 TO max_rate;
+    SIGNAL rate_overflow_buff : STD_LOGIC_VECTOR(data_in_size*8-1 DOWNTO 0);
+
+    SIGNAL rate_buffer : STD_LOGIC_VECTOR(max_rate*8-1 DOWNTO 0);
+
+    SIGNAL flag_absorb_done : STD_LOGIC;
+    SIGNAL flag_padding_done : STD_LOGIC;
+    SIGNAL flag_r_buff_full : STD_LOGIC;
+    SIGNAL flag_r_buff_read : STD_LOGIC;
+    SIGNAL flag_permutation_done : STD_LOGIC;
+    SIGNAL flag_squeeze_new : STD_LOGIC;
 BEGIN
-    busy <= '1';
     -- -------------------------------------
     -- SUB ENTITY DEFINITION
     -- -------------------------------------
@@ -189,17 +203,214 @@ BEGIN
         );
     
     -- -------------------------------------
+    -- RESET OF "SHARED" VARIABLES
+    -- -------------------------------------
+    PROCESS(clk)
+    BEGIN 
+        IF RISING_EDGE(clk) THEN
+            IF reset = '1' THEN
+                CASE mode is
+                    WHEN mode_g =>
+                        rate <= 1600 - 1024;
+                    WHEN mode_xof =>
+                        rate <= 1600 - 256;
+                    WHEN OTHERS =>
+                        rate <= 1600 - 512;
+                END CASE;
+            END IF;
+        END IF;
+    END PROCESS;
+
+
+    -- -------------------------------------
     -- ABSORB PROCESS
     -- -------------------------------------
     PROCESS(clk)
-        VARIABLE absorb_count : INTEGER;
+        VARIABLE absorb_count : NATURAL;
+        VARIABLE overflow_count : NATURAL;
+        VARIABLE padding_count : NATURAL;
     BEGIN 
         IF RISING_EDGE(clk) THEN
             IF reset = '1' THEN
                 absorb_count := 0;
+                overflow_count := 0;
                 next_in <= '0';
+                flag_absorb_done <= '0';
+                flag_padding_done <= '0';
+                flag_r_buff_full <= '0';
             ELSE 
-                
+                IF flag_r_buff_full = '0' THEN
+                    next_in <= '1';
+                    IF flag_padding_done = '0' THEN
+                        next_in <= '0';
+
+                        -- Extra padding for SHA-3
+                        CASE mode IS 
+                            WHEN mode_h | mode_g => 
+                                rate_buffer(absorb_count + 1 DOWNTO absorb_count) <= "10"; -- inverse padding for LSB logic
+                                absorb_count := absorb_count + 2;
+                            WHEN OTHERS => 
+                                rate_buffer(absorb_count + 3 DOWNTO absorb_count) <= "1111"; 
+                                absorb_count := absorb_count + 4;
+                        END CASE;
+
+                        -- pad 10*1
+                        rate_buffer(absorb_count) <= '1'; -- first 1
+                        absorb_count := absorb_count + 1;
+                        WHILE absorb_count < rate LOOP
+                            IF absorb_count = rate-1 THEN
+                                rate_buffer(absorb_count) <= '1'; -- last 1
+                            ELSE 
+                                rate_buffer(absorb_count) <= '0'; -- fill up with zeros
+                            END IF;
+                            absorb_count := absorb_count + 1;
+                        END LOOP;
+
+                        flag_padding_done <= '1';
+
+                    ELSIF absorb = '1' AND next_in = '1' THEN
+                        flag_absorb_done <= '0';
+                        flag_padding_done <= '1';
+                        overflow_count := 0;
+                        -- read in data
+                        FOR index IN 0 TO in_len-1 LOOP
+                            IF absorb_count < rate THEN
+                                -- main buffer
+                                rate_buffer(absorb_count) <= data_in(index/8)(index MOD 8);
+                                absorb_count := absorb_count + 1;
+                            ELSE 
+                                -- overflow buffer
+                                rate_overflow_buff(overflow_count) <= data_in(index/8)(index MOD 8);
+                                overflow_count := overflow_count + 1;
+                            END IF;
+                        END LOOP;
+                        -- Check for end of absorb
+                        IF in_len < data_in_size THEN
+                            flag_padding_done <= '0';
+                        END IF;                                
+                    END IF;
+
+                    -- check if rate_buffer is full
+                    IF absorb_count = rate THEN
+                        flag_r_buff_full <= '1';
+                        next_in <= '0';
+                    END IF;
+                ELSE 
+                    -- wait for permutation process to read buffer
+                    next_in <= '0';
+                    IF flag_r_buff_read = '1' THEN
+                        flag_r_buff_full <= '0';
+                        absorb_count := 0;
+                        -- Fill up buffer with overflow from before
+                        FOR index IN 0 TO overflow_count-1 LOOP
+                            rate_buffer(absorb_count) <= rate_overflow_buff(absorb_count);
+                            absorb_count := absorb_count + 1;
+                        END LOOP;
+                        -- Check if absorb is done
+                        IF flag_padding_done = '1' THEN
+                            flag_absorb_done <= '1'; --> used by squeeze to check if squeeze is allowed
+                        END IF;
+                        next_in <= '1';
+                    END IF;
+                END IF;
+                    
+
+            END IF;
+        END IF;
+    END PROCESS;
+
+    -- -------------------------------------
+    -- PERMUTATION PROCESS
+    -- -------------------------------------
+    PROCESS(clk)
+        TYPE permutation_state_t IS (IDLE, BUSY);
+        VARIABLE permutation_state : permutation_state_t;    
+    BEGIN 
+        IF RISING_EDGE(clk) THEN
+            IF reset = '1' THEN
+                flag_r_buff_read <= '0';
+                round_index <= 0;
+                flag_permutation_done <= '0';
+                permutation_state := IDLE;
+            ELSE 
+                CASE permutation_state IS
+                    WHEN IDLE => 
+                        keccak_buffer <= keccak_buffer;
+                        IF flag_r_buff_full = '1' THEN
+                            -- read rate buffer into keccak state
+                            keccak_buffer(rate-1 DOWNTO 0) <= keccak_buffer(rate-1 DOWNTO 0) XOR rate_buffer(rate-1 DOWNTO 0);
+                            flag_r_buff_read <= '1';
+                            round_index <= 0;
+                            permutation_state := BUSY;
+                        ELSIF flag_squeeze_new = '1' THEN
+                            -- start new permutation to create new output
+                            round_index <= 0;
+                            permutation_state := BUSY;
+                        END IF;
+                    WHEN BUSY => 
+                        keccak_buffer <= perm_out;
+                        IF round_index < KECCAK_N_R-1 THEN
+                            round_index <= round_index + 1;
+                        ELSE 
+                            permutation_state := IDLE;
+                            flag_permutation_done <= '1';
+                        END IF;
+                    WHEN OTHERS => 
+                        permutation_state := IDLE;
+                END CASE;
+            END IF;
+        END IF;
+    END PROCESS;
+
+    -- -------------------------------------
+    -- SQUEEZE PROCESS
+    -- -------------------------------------
+    PROCESS(clk)
+        VARIABLE index_count : NATURAL;         -- index in keccak string
+        VARIABLE output_count : NATURAL;        -- index in output buffer     
+        VARIABLE var_out_ready : STD_LOGIC;
+        VARIABLE var_flag_squeeze_new : STD_LOGIC;
+    BEGIN 
+        IF RISING_EDGE(clk) THEN
+            IF reset = '1' THEN
+                out_ready <= '0';
+                output_count := 0;
+                index_count := 0;
+                var_out_ready := '0';
+                var_flag_squeeze_new := '0';
+                flag_squeeze_new <= '0';
+            ELSE 
+                -- interface
+                IF squeeze = '1' AND out_ready = '1' THEN
+                    var_out_ready := '0';
+                END IF;
+
+                IF var_out_ready = '0' AND flag_permutation_done = '1' AND flag_absorb_done = '1' THEN
+                    var_flag_squeeze_new := '0';
+                    -- copy data from keccak string to output buffer
+                    WHILE output_count < data_out_size*8 AND var_flag_squeeze_new = '0' LOOP
+                        -- check if keccak string has been entirely read
+                        IF index_count < rate THEN
+                            data_out(output_count/8)(output_count MOD 8) <= keccak_buffer(index_count);
+                            index_count := index_count + 1;
+                            output_count := output_count + 1;
+                        ELSE 
+                            index_count := 0;
+                            var_flag_squeeze_new := '1';
+                        END IF;
+                    END LOOP;
+                    -- check if output buffer is full
+                    IF output_count = data_out_size*8 THEN
+                        var_out_ready := '1';
+                        output_count := 0;
+                    ELSE 
+                        var_out_ready := '0';
+                    END IF;
+                END IF;
+
+                out_ready <= var_out_ready;
+                flag_squeeze_new <= var_flag_squeeze_new;
+
             END IF;
         END IF;
     END PROCESS;
