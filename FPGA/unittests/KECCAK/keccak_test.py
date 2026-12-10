@@ -43,7 +43,8 @@ lib.add_source_files(join(root, "testbenches/KECCAK/keccak_tb.vhdl"))
 lib.set_sim_option("modelsim.init_file.gui", join(root, "simulation/KECCAK/keccak_setup.do"))
 
 # Set generics
-# lib.set_generic("varname", value)
+lib.set_generic("file_msg", join(root, "testbenches/KECCAK/test1_message.txt"))
+lib.set_generic("file_hash", join(root, "testbenches/KECCAK/test1_hash.txt"))
 
 # Set if logic_op is an enum or binary
 # False: use enum

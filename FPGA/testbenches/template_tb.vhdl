@@ -42,6 +42,7 @@ ARCHITECTURE behavioral OF tb_name is
     SIGNAL data_count                       : INTEGER   := 0;
 
     SIGNAL inputa_conn  : 
+    FILE   intext                 : text open read_mode is file_name;
 BEGIN
     -- --------------------------------------------------------------
     -- Connections to unit under test

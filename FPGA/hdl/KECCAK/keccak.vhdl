@@ -74,6 +74,8 @@ ENTITY keccak IS
 END ENTITY keccak;
 
 -- ----------------------------------------------------------------------------------------
+-- ----------------------------------------------------------------------------------------
+-- ----------------------------------------------------------------------------------------
 
 ARCHITECTURE dummy OF keccak IS 
     CONSTANT dummy_out : byte_array_t(8 DOWNTO 0) := ("11111111","00000000","11111110","00000011","11110000","00111110","00001111","00001110","00110010");
@@ -174,6 +176,8 @@ BEGIN
 END ARCHITECTURE dummy;
 
 -- ----------------------------------------------------------------------------------------
+-- ----------------------------------------------------------------------------------------
+-- ----------------------------------------------------------------------------------------
 
 ARCHITECTURE behavioral OF keccak IS 
     CONSTANT max_rate : NATURAL := 1344;
@@ -226,9 +230,11 @@ BEGIN
     -- ABSORB PROCESS
     -- -------------------------------------
     PROCESS(clk)
+        TYPE absorb_state_t IS (READY, PADDING, FULL);
         VARIABLE absorb_count : NATURAL;
         VARIABLE overflow_count : NATURAL;
         VARIABLE padding_count : NATURAL;
+        VARIABLE absorb_state : absorb_state_t;
     BEGIN 
         IF RISING_EDGE(clk) THEN
             IF reset = '1' THEN
@@ -238,12 +244,33 @@ BEGIN
                 flag_absorb_done <= '0';
                 flag_padding_done <= '0';
                 flag_r_buff_full <= '0';
+                absorb_state := READY;
             ELSE 
-                IF flag_r_buff_full = '0' THEN
-                    next_in <= '1';
-                    IF flag_padding_done = '0' THEN
-                        next_in <= '0';
-
+                CASE absorb_state IS
+                    WHEN READY => 
+                        REPORT "I'm ready!";
+                        IF absorb = '1' AND next_in = '1' THEN
+                            flag_absorb_done <= '0';
+                            overflow_count := 0;
+                            -- read in data
+                            FOR index IN 0 TO in_len-1 LOOP
+                                IF absorb_count < rate THEN
+                                    -- main buffer
+                                    rate_buffer(absorb_count) <= data_in(index/8)(index MOD 8);
+                                    absorb_count := absorb_count + 1;
+                                ELSE 
+                                    -- overflow buffer
+                                    rate_overflow_buff(overflow_count) <= data_in(index/8)(index MOD 8);
+                                    overflow_count := overflow_count + 1;
+                                END IF;
+                            END LOOP;
+                            -- Check for end of absorb
+                            IF in_len < data_in_size THEN
+                                absorb_state := PADDING;
+                            END IF;
+                        END IF;
+                    WHEN PADDING =>
+                        REPORT "I'm paddy!";
                         -- Extra padding for SHA-3
                         CASE mode IS 
                             WHEN mode_h | mode_g => 
@@ -265,55 +292,37 @@ BEGIN
                             END IF;
                             absorb_count := absorb_count + 1;
                         END LOOP;
-
                         flag_padding_done <= '1';
-
-                    ELSIF absorb = '1' AND next_in = '1' THEN
-                        flag_absorb_done <= '0';
-                        flag_padding_done <= '1';
-                        overflow_count := 0;
-                        -- read in data
-                        FOR index IN 0 TO in_len-1 LOOP
-                            IF absorb_count < rate THEN
-                                -- main buffer
-                                rate_buffer(absorb_count) <= data_in(index/8)(index MOD 8);
+                    WHEN FULL => 
+                        REPORT "I'm fully!";
+                        -- wait for permutation process to read buffer
+                        IF flag_r_buff_read = '1' THEN
+                            flag_r_buff_full <= '0';
+                            absorb_count := 0;
+                            -- Fill up buffer with overflow from before
+                            FOR index IN 0 TO overflow_count-1 LOOP
+                                rate_buffer(absorb_count) <= rate_overflow_buff(absorb_count);
                                 absorb_count := absorb_count + 1;
-                            ELSE 
-                                -- overflow buffer
-                                rate_overflow_buff(overflow_count) <= data_in(index/8)(index MOD 8);
-                                overflow_count := overflow_count + 1;
+                            END LOOP;
+                            -- Check if absorb is done
+                            IF flag_padding_done = '1' THEN
+                                flag_absorb_done <= '1'; --> used by squeeze to check if squeeze is allowed
+                                flag_padding_done <= '0';
                             END IF;
-                        END LOOP;
-                        -- Check for end of absorb
-                        IF in_len < data_in_size THEN
-                            flag_padding_done <= '0';
-                        END IF;                                
-                    END IF;
-
-                    -- check if rate_buffer is full
-                    IF absorb_count = rate THEN
-                        flag_r_buff_full <= '1';
-                        next_in <= '0';
-                    END IF;
-                ELSE 
-                    -- wait for permutation process to read buffer
-                    next_in <= '0';
-                    IF flag_r_buff_read = '1' THEN
-                        flag_r_buff_full <= '0';
-                        absorb_count := 0;
-                        -- Fill up buffer with overflow from before
-                        FOR index IN 0 TO overflow_count-1 LOOP
-                            rate_buffer(absorb_count) <= rate_overflow_buff(absorb_count);
-                            absorb_count := absorb_count + 1;
-                        END LOOP;
-                        -- Check if absorb is done
-                        IF flag_padding_done = '1' THEN
-                            flag_absorb_done <= '1'; --> used by squeeze to check if squeeze is allowed
                         END IF;
-                        next_in <= '1';
-                    END IF;
-                END IF;
-                    
+                    WHEN OTHERS =>
+                        REPORT "whoops!";
+                        absorb_state := READY;
+                END CASE;
+
+                -- check if rate_buffer is full
+                IF absorb_count = rate THEN
+                    absorb_state := FULL;
+                    flag_r_buff_full <= '1';
+                    next_in <= '0';
+                ELSE 
+                    next_in <= '1';
+                END IF;                   
 
             END IF;
         END IF;
