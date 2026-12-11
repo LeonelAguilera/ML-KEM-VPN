@@ -187,7 +187,7 @@ ARCHITECTURE behavioral OF keccak IS
     SIGNAL rate : NATURAL RANGE 1 TO max_rate;
     SIGNAL rate_overflow_buff : STD_LOGIC_VECTOR(data_in_size*8-1 DOWNTO 0);
 
-    SIGNAL rate_buffer : STD_LOGIC_VECTOR(max_rate*8-1 DOWNTO 0);
+    SIGNAL rate_buffer : STD_LOGIC_VECTOR(max_rate-1 DOWNTO 0);
 
     SIGNAL flag_absorb_done : STD_LOGIC;
     SIGNAL flag_padding_done : STD_LOGIC;
@@ -248,12 +248,11 @@ BEGIN
             ELSE 
                 CASE absorb_state IS
                     WHEN READY => 
-                        REPORT "I'm ready!";
                         IF absorb = '1' AND next_in = '1' THEN
                             flag_absorb_done <= '0';
                             overflow_count := 0;
                             -- read in data
-                            FOR index IN 0 TO in_len-1 LOOP
+                            FOR index IN 0 TO in_len*8-1 LOOP
                                 IF absorb_count < rate THEN
                                     -- main buffer
                                     rate_buffer(absorb_count) <= data_in(index/8)(index MOD 8);
@@ -270,7 +269,6 @@ BEGIN
                             END IF;
                         END IF;
                     WHEN PADDING =>
-                        REPORT "I'm paddy!";
                         -- Extra padding for SHA-3
                         CASE mode IS 
                             WHEN mode_h | mode_g => 
@@ -294,7 +292,6 @@ BEGIN
                         END LOOP;
                         flag_padding_done <= '1';
                     WHEN FULL => 
-                        REPORT "I'm fully!";
                         -- wait for permutation process to read buffer
                         IF flag_r_buff_read = '1' THEN
                             flag_r_buff_full <= '0';
@@ -311,7 +308,6 @@ BEGIN
                             END IF;
                         END IF;
                     WHEN OTHERS =>
-                        REPORT "whoops!";
                         absorb_state := READY;
                 END CASE;
 
@@ -341,6 +337,7 @@ BEGIN
                 round_index <= 0;
                 flag_permutation_done <= '0';
                 permutation_state := IDLE;
+                keccak_buffer <= (OTHERS => '0');
             ELSE 
                 CASE permutation_state IS
                     WHEN IDLE => 

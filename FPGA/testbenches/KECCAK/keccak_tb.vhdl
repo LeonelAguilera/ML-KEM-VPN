@@ -54,7 +54,7 @@ BEGIN
     -- --------------------------------------------------------------
     -- Connections to unit under test
     -- --------------------------------------------------------------
-    UUT : ENTITY work.keccak(dummy)
+    UUT : ENTITY work.keccak(behavioral)
         GENERIC MAP(
             data_in_size    => data_in_size,
             data_out_size   => data_out_size
