@@ -1,0 +1,13 @@
+add wave -position end  sim:/tb_kpke_encrypt/clk
+add wave -position end  sim:/tb_kpke_encrypt/start
+add wave -position end  sim:/tb_kpke_encrypt/k
+add wave -position end  sim:/tb_kpke_encrypt/done
+add wave -position end  sim:/tb_kpke_encrypt/ciphertext
+add wave -position end  sim:/tb_kpke_encrypt/UUT/state
+add wave -position end  sim:/tb_kpke_encrypt/UUT/i_cnt
+add wave -position end  sim:/tb_kpke_encrypt/UUT/j_cnt
+add wave -position end  sim:/tb_kpke_encrypt/UUT/prf_state
+add wave -position end  sim:/tb_kpke_encrypt/UUT/h_start
+add wave -position end  sim:/tb_kpke_encrypt/UUT/h_done
+add wave -position end  sim:/tb_kpke_encrypt/UUT/sn_start
+add wave -position end  sim:/tb_kpke_encrypt/UUT/sn_done

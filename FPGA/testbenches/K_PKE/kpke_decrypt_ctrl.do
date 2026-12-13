@@ -1,0 +1,9 @@
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/clk
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/start
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/k
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/k_latched
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/op_start
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/op_code
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/poly_index
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/op_done
+add wave -position end  sim:/tb_kpke_decrypt_ctrl/done

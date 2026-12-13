@@ -70,14 +70,13 @@ ARCHITECTURE rtl OF kpke_encrypt IS
     SIGNAL h_digest : byte_array_t(191 DOWNTO 0) := (OTHERS => (OTHERS => '0'));
 
     -- keccak (PRF) handshake
-    TYPE prf_state_t IS (prf_idle, prf_wait_free, prf_reset, prf_absorb, prf_squeeze);
+    TYPE prf_state_t IS (prf_idle, prf_start, prf_reset, prf_absorb, prf_squeeze);
     SIGNAL prf_state    : prf_state_t := prf_idle;
     SIGNAL kc_reset     : STD_LOGIC := '0';
     SIGNAL kc_absorb    : STD_LOGIC := '0';
     SIGNAL kc_squeeze   : STD_LOGIC := '0';
     SIGNAL kc_next_in   : STD_LOGIC;
     SIGNAL kc_out_ready : STD_LOGIC;
-    SIGNAL kc_busy      : STD_LOGIC;
     SIGNAL kc_data_out  : byte_array_t(191 DOWNTO 0);
     SIGNAL cbd2_in  : byte_array_t(64*2 - 1 DOWNTO 0);
     SIGNAL cbd3_in  : byte_array_t(64*3 - 1 DOWNTO 0);
@@ -115,12 +114,12 @@ BEGIN
     --   keccak ends the absorb only when in_len < data_in_size, so data_in_size is 34
     --   and in_len 33: one absorb cycle carries the whole message and ends it.
     --   mode is fixed (mode_prf), so it is already set before each reset.
-    --   keccak(dummy) as in sample_ntt, while "behavioral" is not finished:
-    --   remove "(dummy)" when the real keccak works.
+    --   Uses the real keccak (behavioral). Its busy port is not driven, so the
+    --   handshake does not wait on busy: each call starts with a reset.
     h_msg      <= to_byte(h_nonce) & r;                     -- r || N: N is byte 32
     kc_data_in <= BYTE_ZERO & h_msg;                        -- byte 33 unused (in_len = 33)
 
-    prf_i : ENTITY work.keccak(dummy)
+    prf_i : ENTITY work.keccak(behavioral)
         GENERIC MAP (data_in_size => 34, data_out_size => 192)
         PORT MAP (
             clk       => clk,
@@ -133,7 +132,7 @@ BEGIN
             data_out  => kc_data_out,
             next_in   => kc_next_in,
             out_ready => kc_out_ready,
-            busy      => kc_busy
+            busy      => OPEN                  -- not driven by keccak(behavioral)
         );
 
     -- keccak handshake, as in sample_ntt: reset, hold absorb until next_in,
@@ -146,13 +145,11 @@ BEGIN
             CASE prf_state IS
                 WHEN prf_idle =>
                     IF h_start = '1' THEN
-                        prf_state <= prf_wait_free;
+                        prf_state <= prf_start;
                     END IF;
-                WHEN prf_wait_free =>
-                    IF kc_busy = '0' THEN
-                        kc_reset  <= '1';                   -- new PRF call: reset the sponge
-                        prf_state <= prf_reset;
-                    END IF;
+                WHEN prf_start =>
+                    kc_reset  <= '1';                   -- new PRF call: reset the sponge
+                    prf_state <= prf_reset;
                 WHEN prf_reset =>
                     kc_absorb <= '1';
                     prf_state <= prf_absorb;
@@ -211,7 +208,6 @@ BEGIN
         END LOOP;
     END PROCESS ek_select;
 
-    -- byte_decode only accepts d = 0..11 (generic range), ByteDecode_12 needs d = 12
     dec_t : ENTITY work.byte_decode GENERIC MAP (d => 12) PORT MAP (b => ek_sel, f => t_hat_j);
 
     y_sel <= y_hat(j_cnt);

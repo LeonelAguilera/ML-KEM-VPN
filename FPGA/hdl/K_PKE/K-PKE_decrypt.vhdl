@@ -91,7 +91,6 @@ BEGIN
     END LOOP;
   END PROCESS dk_select;
 
-  -- byte_decode only accepts d = 0..11 (generic range), ByteDecode_12 needs d = 12
     dec_sk : ENTITY work.byte_decode GENERIC MAP (d => 12) PORT MAP (b => dk_sel, f => s_dec);
 
   --Slicing ciphertexts, with c1 and c2

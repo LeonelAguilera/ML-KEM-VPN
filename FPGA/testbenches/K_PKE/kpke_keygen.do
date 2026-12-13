@@ -1,0 +1,15 @@
+add wave -position end  sim:/tb_kpke_keygen/clk
+add wave -position end  sim:/tb_kpke_keygen/start
+add wave -position end  sim:/tb_kpke_keygen/k
+add wave -position end  sim:/tb_kpke_keygen/done
+add wave -position end  sim:/tb_kpke_keygen/ek
+add wave -position end  sim:/tb_kpke_keygen/dk
+add wave -position end  sim:/tb_kpke_keygen/UUT/state
+add wave -position end  sim:/tb_kpke_keygen/UUT/i_cnt
+add wave -position end  sim:/tb_kpke_keygen/UUT/j_cnt
+add wave -position end  sim:/tb_kpke_keygen/UUT/hash_state
+add wave -position end  sim:/tb_kpke_keygen/UUT/h_mode
+add wave -position end  sim:/tb_kpke_keygen/UUT/h_start
+add wave -position end  sim:/tb_kpke_keygen/UUT/h_done
+add wave -position end  sim:/tb_kpke_keygen/UUT/sn_start
+add wave -position end  sim:/tb_kpke_keygen/UUT/sn_done
