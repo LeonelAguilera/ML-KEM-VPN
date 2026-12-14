@@ -85,6 +85,8 @@ BEGIN
         VARIABLE file_input_bit     : BIT;
         VARIABLE file_bit_cnt       : NATURAL;
         VARIABLE file_byte_cnt      : NATURAL;
+
+        VARIABLE char_bits          : UNSIGNED(7 DOWNTO 0);
     BEGIN 
         WAIT UNTIL RISING_EDGE(clk);
         IF flag_files_read /= '1' THEN
@@ -98,26 +100,40 @@ BEGIN
             -- mode of keccak unit
             mode <= keccac_mode_t'VALUE(chk_line(0).all);
             -- read in message
+            -- file_byte_cnt := 0;
+            -- file_bit_cnt := 0;
+            -- FOR index IN 0 TO chk_line(1)'length-1 LOOP
+            --     IF chk_line(1)(index+1) = '1' THEN
+            --         test_message(file_byte_cnt)(file_bit_cnt) <= '1';
+            --     ELSE 
+            --         test_message(file_byte_cnt)(file_bit_cnt) <= '0';
+            --     END IF;
+            --     IF file_bit_cnt = 7 THEN
+            --         file_bit_cnt := 0;
+            --         file_byte_cnt := file_byte_cnt + 1;
+            --     ELSE 
+            --         file_bit_cnt := file_bit_cnt + 1;
+            --     END IF;
+            -- END LOOP;
+            -- -- only accept messages that have full bytes
+            -- IF file_bit_cnt /= 0 THEN
+            --     REPORT "only full byte messages should be used!" SEVERITY WARNING;
+            -- END IF;
+            -- msg_byte_cnt <= file_byte_cnt;
             file_byte_cnt := 0;
-            file_bit_cnt := 0;
-            FOR index IN 0 TO chk_line(1)'length-1 LOOP
-                IF chk_line(1)(index+1) = '1' THEN
-                    test_message(file_byte_cnt)(file_bit_cnt) <= '1';
-                ELSE 
-                    test_message(file_byte_cnt)(file_bit_cnt) <= '0';
-                END IF;
-                IF file_bit_cnt = 7 THEN
-                    file_bit_cnt := 0;
-                    file_byte_cnt := file_byte_cnt + 1;
-                ELSE 
-                    file_bit_cnt := file_bit_cnt + 1;
-                END IF;
+
+            FOR index IN chk_line(1)'RANGE LOOP
+
+                char_bits := TO_UNSIGNED(CHARACTER'POS(chk_line(1)(index)), 8);
+
+                FOR bit_index IN 0 TO 7 LOOP
+                    test_message(file_byte_cnt)(bit_index) <= char_bits(bit_index);
+                END LOOP;
+
+                file_byte_cnt := file_byte_cnt + 1;
+
             END LOOP;
-            -- only accept messages that have full bytes
-            IF file_bit_cnt /= 0 THEN
-                REPORT "only full byte messages should be used!" SEVERITY WARNING;
-            END IF;
-            msg_byte_cnt <= file_byte_cnt;
+
 
             -- Read in hash file
             full_text := new string'("");

@@ -29,52 +29,56 @@ ARCHITECTURE behavioral OF permutation IS
     -- --------------------------------------
     -- FUNCTIONS
     -- --------------------------------------
-    -- creates a matrix of offset values used in rho step
-    FUNCTION create_rho_rotation RETURN rotation_matrix_t IS 
-        VARIABLE result : rotation_matrix_t;
-        VARIABLE x,y    : NATURAL RANGE 0 TO 4;
-    BEGIN 
-        x := 1;
-        y := 0;
-        result(0,0) := 0;
-        FOR t IN 0 TO 23 LOOP
-            result(x,y) := ((t+1)*(t+2)/2) MOD KECCAK_W;
-        END LOOP;
-        RETURN result;
-    END FUNCTION;
 
-    -- round constant helper function (see rc in FIPS 202)
-    FUNCTION rc(
-        t : IN INTEGER
-    ) RETURN STD_LOGIC IS 
-        VARIABLE r : STD_LOGIC_VECTOR(8 DOWNTO 0);
-    BEGIN 
-        r := "010000000";
-        IF t MOD 255 = 0 THEN
-            RETURN '1';
-        ELSE 
-            FOR i IN 1 TO (t MOD 255) LOOP
-                r := r(7 DOWNTO 0) & '0';
-                r(0) := r(0) XOR r(8);
-                r(4) := r(5) XOR r(8);
-                r(5) := r(4) XOR r(8);
-                r(6) := r(6) XOR r(8);
-            END LOOP;
-            RETURN r(0);
-        END IF;
-    END FUNCTION;
+    -- NOTE: Following functions uncommented, because they did not work correctly --
+    
+    -- -- creates a matrix of offset values used in rho step
+    -- FUNCTION create_rho_rotation RETURN rotation_matrix_t IS 
+    --     VARIABLE result : rotation_matrix_t;
+    --     VARIABLE x,y    : NATURAL RANGE 0 TO 4;
+    -- BEGIN 
+    --     x := 1;
+    --     y := 0;
+    --     result(0,0) := 0;
+    --     FOR t IN 0 TO 23 LOOP
+    --         result(x,y) := ((t+1)*(t+2)/2) MOD KECCAK_W;
+    --     END LOOP;
+    --     RETURN result;
+    -- END FUNCTION;
 
-    -- creates the array of round constants
-    FUNCTION create_round_constant RETURN rc_array_t IS
-        VARIABLE result : rc_array_t; 
-    BEGIN 
-        FOR index IN 0 TO KECCAK_N_R-1 LOOP
-            FOR j IN 0 TO KECCAK_L LOOP
-                result(index)(j) := rc(j+7*index);
-            END LOOP;
-        END LOOP;
-        RETURN result;
-    END FUNCTION;
+    -- -- round constant helper function (see rc in FIPS 202)
+    -- FUNCTION rc(
+    --     t : IN INTEGER
+    -- ) RETURN STD_LOGIC IS 
+    --     VARIABLE r : STD_LOGIC_VECTOR(0 TO 8);
+    -- BEGIN 
+    --     r := "010000000";
+    --     IF t MOD 255 = 0 THEN
+    --         RETURN '1';
+    --     ELSE 
+    --         FOR i IN 1 TO (t MOD 255) LOOP
+    --             r := '0' & r(1 TO 8);
+    --             r(0) := r(0) XOR r(8);
+    --             r(4) := r(4) XOR r(8);
+    --             r(5) := r(5) XOR r(8);
+    --             r(6) := r(6) XOR r(8);
+    --             r := r(1 TO 8) & '0';
+    --         END LOOP;
+    --         RETURN r(0);
+    --     END IF;
+    -- END FUNCTION;
+
+    -- -- creates the array of round constants
+    -- FUNCTION create_round_constant RETURN rc_array_t IS
+    --     VARIABLE result : rc_array_t; 
+    -- BEGIN 
+    --     FOR index IN 0 TO KECCAK_N_R-1 LOOP
+    --         FOR j IN 0 TO KECCAK_L LOOP
+    --             result(index)(j) := rc(j+7*index);
+    --         END LOOP;
+    --     END LOOP;
+    --     RETURN result;
+    -- END FUNCTION;
 
     FUNCTION string_to_state(
         s: IN keccak_string_t
@@ -105,8 +109,40 @@ ARCHITECTURE behavioral OF permutation IS
     -- --------------------------------------
     -- CONSTANTS
     -- --------------------------------------
-    CONSTANT rho_rotation   : rotation_matrix_t := create_rho_rotation;
-    CONSTANT round_constant : rc_array_t := create_round_constant;
+    -- CONSTANT rho_rotation   : rotation_matrix_t := create_rho_rotation;
+    CONSTANT rho_rotation   : rotation_matrix_t := (
+        ( 0, 36,  3, 41, 18),
+        ( 1, 44, 10, 45,  2),
+        (62,  6, 43, 15, 61),
+        (28, 55, 25, 21, 56),
+        (27, 20, 39,  8, 14)
+    );
+    CONSTANT round_constant : rc_array_t := (
+        "0000001", -- RC[00]
+        "0011010", -- RC[01]
+        "1011110", -- RC[02]
+        "1110000", -- RC[03]
+        "0011111", -- RC[04]
+        "0100001", -- RC[05]
+        "1111001", -- RC[06]
+        "1010101", -- RC[07]
+        "0001110", -- RC[08]
+        "0001100", -- RC[09]
+        "0110101", -- RC[10]
+        "0100110", -- RC[11]
+        "0111111", -- RC[12]
+        "1001111", -- RC[13]
+        "1011101", -- RC[14]
+        "1010011", -- RC[15]
+        "1010010", -- RC[16]
+        "1001000", -- RC[17]
+        "0010110", -- RC[18]
+        "1100110", -- RC[19]
+        "1111001", -- RC[20]
+        "1011000", -- RC[21]
+        "0100001", -- RC[22]
+        "1110100"  -- RC[23]
+);
 
     -- --------------------------------------
     -- SIGNALS
@@ -115,6 +151,7 @@ ARCHITECTURE behavioral OF permutation IS
     SIGNAL c_theta : lane_array_t(0 TO 4);
     SIGNAL d_theta : lane_array_t(0 TO 4);
 
+    SIGNAL extended_rc : STD_LOGIC_VECTOR(63 DOWNTO 0); -- for debugging
 BEGIN ------------------------------------------------------------------------------------------------------
     a_initial <= string_to_state(a_in);
     a_out <= state_to_string(a_iota);
@@ -173,9 +210,12 @@ BEGIN --------------------------------------------------------------------------
         VARIABLE var_a_iota : keccak_state_t;
     BEGIN 
         var_a_iota := a_chi;
+        extended_rc <= (OTHERS => '0');
         FOR j IN 0 TO KECCAK_L LOOP
+            extended_rc(2**j-1) <= round_constant(round_index)(j);
             var_a_iota(0,0)(2**j-1) := var_a_iota(0,0)(2**j-1) XOR round_constant(round_index)(j);
         END LOOP;
+        -- REPORT "rc (" & to_string(round_index) & "): " & to_hex_string(extended_rc);
         a_iota <= var_a_iota;   
     END PROCESS;
 

@@ -245,6 +245,7 @@ BEGIN
                 flag_padding_done <= '0';
                 flag_r_buff_full <= '0';
                 absorb_state := READY;
+                rate_buffer <= (OTHERS => '0');
             ELSE 
                 CASE absorb_state IS
                     WHEN READY => 
