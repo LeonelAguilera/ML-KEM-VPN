@@ -100,39 +100,39 @@ BEGIN
             -- mode of keccak unit
             mode <= keccac_mode_t'VALUE(chk_line(0).all);
             -- read in message
-            -- file_byte_cnt := 0;
-            -- file_bit_cnt := 0;
-            -- FOR index IN 0 TO chk_line(1)'length-1 LOOP
-            --     IF chk_line(1)(index+1) = '1' THEN
-            --         test_message(file_byte_cnt)(file_bit_cnt) <= '1';
-            --     ELSE 
-            --         test_message(file_byte_cnt)(file_bit_cnt) <= '0';
-            --     END IF;
-            --     IF file_bit_cnt = 7 THEN
-            --         file_bit_cnt := 0;
-            --         file_byte_cnt := file_byte_cnt + 1;
-            --     ELSE 
-            --         file_bit_cnt := file_bit_cnt + 1;
-            --     END IF;
-            -- END LOOP;
-            -- -- only accept messages that have full bytes
-            -- IF file_bit_cnt /= 0 THEN
-            --     REPORT "only full byte messages should be used!" SEVERITY WARNING;
-            -- END IF;
-            -- msg_byte_cnt <= file_byte_cnt;
+            file_byte_cnt := 0;
+            file_bit_cnt := 0;
+            FOR index IN 0 TO chk_line(1)'length-1 LOOP
+                IF chk_line(1)(index+1) = '1' THEN
+                    test_message(file_byte_cnt)(file_bit_cnt) <= '1';
+                ELSE 
+                    test_message(file_byte_cnt)(file_bit_cnt) <= '0';
+                END IF;
+                IF file_bit_cnt = 7 THEN
+                    file_bit_cnt := 0;
+                    file_byte_cnt := file_byte_cnt + 1;
+                ELSE 
+                    file_bit_cnt := file_bit_cnt + 1;
+                END IF;
+            END LOOP;
+            -- only accept messages that have full bytes
+            IF file_bit_cnt /= 0 THEN
+                REPORT "only full byte messages should be used!" SEVERITY WARNING;
+            END IF;
+            msg_byte_cnt <= file_byte_cnt;
             file_byte_cnt := 0;
 
-            FOR index IN chk_line(1)'RANGE LOOP
+            -- FOR index IN chk_line(1)'RANGE LOOP
 
-                char_bits := TO_UNSIGNED(CHARACTER'POS(chk_line(1)(index)), 8);
+            --     char_bits := TO_UNSIGNED(CHARACTER'POS(chk_line(1)(index)), 8);
 
-                FOR bit_index IN 0 TO 7 LOOP
-                    test_message(file_byte_cnt)(bit_index) <= char_bits(bit_index);
-                END LOOP;
+            --     FOR bit_index IN 0 TO 7 LOOP
+            --         test_message(file_byte_cnt)(bit_index) <= char_bits(bit_index);
+            --     END LOOP;
 
-                file_byte_cnt := file_byte_cnt + 1;
+            --     file_byte_cnt := file_byte_cnt + 1;
 
-            END LOOP;
+            -- END LOOP;
 
 
             -- Read in hash file
@@ -206,15 +206,6 @@ BEGIN
                 WHEN FEED => -- -------------------------------------
                     absorb <= '1';
                     squeeze <= '0';
-                    -- apply current input data
-                    var_in_len := 0;
-                    FOR index IN 0 TO data_in_size-1 LOOP
-                        IF absorb_cnt+index < msg_byte_cnt THEN
-                            data_in(index) <= test_message(absorb_cnt+index);
-                            var_in_len := var_in_len+1;
-                        END IF;
-                    END LOOP;
-                    in_len <= var_in_len;
 
                     -- read acknowledged -> increase absorb count
                     IF absorb = '1' AND next_in = '1' THEN
@@ -227,6 +218,16 @@ BEGIN
                             squeeze_cnt := 0;
                         END IF;
                     END IF;
+
+                    -- apply current input data
+                    var_in_len := 0;
+                    FOR index IN 0 TO data_in_size-1 LOOP
+                        IF absorb_cnt+index < msg_byte_cnt THEN
+                            data_in(index) <= test_message(absorb_cnt+index);
+                            var_in_len := var_in_len+1;
+                        END IF;
+                    END LOOP;
+                    in_len <= var_in_len;
 
                 WHEN READ_OUT => -- ----------------------------------
                     absorb <= '0';

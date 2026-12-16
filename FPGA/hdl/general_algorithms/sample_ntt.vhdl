@@ -31,7 +31,7 @@ ENTITY sample_ntt IS
 END ENTITY sample_ntt;
 
 ARCHITECTURE behavioral OF sample_ntt is
-    TYPE sample_ntt_state_t IS (IDLE, WAIT_FOR_XOF, ABSORB, SQUEEZE, GENERATE_COEFFS, STORE_COEFFS);
+    TYPE sample_ntt_state_t IS (IDLE, ABSORB, SQUEEZE, GENERATE_COEFFS, STORE_COEFFS);
 
     CONSTANT xof_data_in_size_c : NATURAL := 4; -- four bytes
     CONSTANT xof_data_out_size_c : NATURAL := 3; -- three bytes
@@ -48,7 +48,7 @@ ARCHITECTURE behavioral OF sample_ntt is
     -- signals connecting to keccak unit
     SIGNAL xof_reset : STD_LOGIC;
     SIGNAL xof_data_in : byte_array_t(xof_data_in_size_c-1 DOWNTO 0);
-    SIGNAL xof_in_len : NATURAL RANGE 1 TO xof_data_in_size_c;
+    SIGNAL xof_in_len : NATURAL RANGE 0 TO xof_data_in_size_c;
     SIGNAL xof_absorb : STD_LOGIC;
     SIGNAL xof_next_in : STD_LOGIC;
     SIGNAL xof_data_out : byte_array_t(xof_data_out_size_c-1 DOWNTO 0);
@@ -56,12 +56,14 @@ ARCHITECTURE behavioral OF sample_ntt is
     SIGNAL xof_out_ready : STD_LOGIC;
     SIGNAL xof_busy : STD_LOGIC;
 
+    -- debug signals
+    SIGNAL debug_byte_count : NATURAL RANGE 0 TO xof_in_bytes_total_c+5;
 BEGIN 
 
     -- -------------------------------------
     -- SUB ENTITY DEFINITION
     -- -------------------------------------
-    XOF : ENTITY work.keccak(dummy)
+    XOF : ENTITY work.keccak(behavioral)
         GENERIC MAP(
             data_in_size => xof_data_in_size_c,
             data_out_size => xof_data_out_size_c
@@ -84,7 +86,7 @@ BEGIN
     -- MAIN PROCESS
     -- -------------------------------------
     PROCESS(clk)
-        VARIABLE var_absorb_byte_cnt : NATURAL RANGE 0 TO xof_in_bytes_total_c;
+        VARIABLE var_absorb_byte_cnt : NATURAL RANGE 0 TO xof_in_bytes_total_c+5;
         VARIABLE j : NATURAL RANGE 0 TO 2;
         VARIABLE new_absorb_len : NATURAL RANGE 0 TO xof_data_in_size_c;
         VARIABLE absorb_done : STD_LOGIC := '0';
@@ -99,41 +101,49 @@ BEGIN
                     WHEN IDLE => -----------------------------------
                         busy <= '0';
                         IF start = '1' THEN
-                            state <= WAIT_FOR_XOF;
+                            state <= ABSORB;
+                            xof_reset <= '1';
                             input_buffer_b <= b;
                             busy <= '1';
                             done <= '0';
                             new_absorb_len := 0;
                             xof_absorb <= '0';
                             absorb_done := '0';
-                        END IF;
-                    WHEN WAIT_FOR_XOF => ---------------------------
-                        IF xof_busy = '0' THEN
-                            xof_reset <= '1';
-                            state <= ABSORB;
+                            xof_in_len <= 0;
+                            var_absorb_byte_cnt := 0;
                         END IF;
                     WHEN ABSORB => ---------------------------------
-                        IF xof_absorb = '1' AND xof_next_in = '1' THEN 
-                            -- handshake accepted, update counters and check if absorb finished
+                        xof_absorb <= '1';
+                        xof_squeeze <= '0';
+
+                        -- read acknowledged -> increase absorb count
+                        IF xof_absorb = '1' AND xof_next_in = '1' THEN
                             var_absorb_byte_cnt := var_absorb_byte_cnt + xof_in_len;
-                            IF var_absorb_byte_cnt = xof_in_bytes_total_c THEN
+                            -- REPORT  "byte_cnt: " & to_string(debug_byte_count) & LF &
+                            --         "xof_in_len: " & to_string(xof_in_len)  & LF &
+                            --         "new_absorb_len: " & to_string(new_absorb_len);
+                            -- check for end of absorb
+                            IF xof_in_len < xof_data_in_size_c THEN 
                                 state <= SQUEEZE;
-                                xof_squeeze <= '1';
                                 xof_absorb <= '0';
-                                absorb_done := '1';
+                                xof_squeeze <= '1';
                             END IF;
                         END IF;
-                        IF absorb_done = '0' THEN
-                            -- apply next input data (static as long as counters do not increase)
-                            new_absorb_len :=   xof_data_in_size_c WHEN xof_in_bytes_total_c - var_absorb_byte_cnt > xof_data_in_size_c 
-                                                ELSE xof_in_bytes_total_c - var_absorb_byte_cnt; 
-                            xof_data_in <= (OTHERS => (OTHERS => '0'));
-                            FOR i IN 0 TO new_absorb_len-1 LOOP
-                                xof_data_in(i) <= input_buffer_b(var_absorb_byte_cnt+i);
-                            END LOOP;
-                            xof_absorb <= '1';
-                            xof_in_len <= new_absorb_len;
-                        END IF;
+                        debug_byte_count <= var_absorb_byte_cnt;
+
+                        -- apply current input data
+                        new_absorb_len := 0;
+                        xof_data_in <= (OTHERS => (OTHERS => '0'));
+                        FOR index IN 0 TO xof_data_in_size_c-1 LOOP
+                            IF var_absorb_byte_cnt+index < xof_in_bytes_total_c THEN
+                                xof_data_in(index) <= input_buffer_b(var_absorb_byte_cnt+index);
+                                new_absorb_len := new_absorb_len+1;
+                                -- REPORT "new_absorb_len: " & to_string(new_absorb_len);
+                                -- REPORT "var_absorb_byte_cnt+index: " & to_string(var_absorb_byte_cnt+index);
+                                -- REPORT "xof_in_bytes_total_c: " & to_string(xof_in_bytes_total_c);
+                            END IF;
+                        END LOOP;
+                        xof_in_len <= new_absorb_len;
                     WHEN SQUEEZE =>---------------------------------
                         IF xof_squeeze = '1' AND xof_out_ready = '1' THEN 
                             xof_squeeze <= '0';
