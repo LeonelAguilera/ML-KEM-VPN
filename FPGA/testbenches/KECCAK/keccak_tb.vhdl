@@ -246,7 +246,7 @@ BEGIN
 
                 WHEN COMPARE => -- ----------------------------------
                     FOR index IN 0 TO hash_byte_cnt-1 LOOP
-                        check_equal(out_hash(index), test_hash(index),"Byte mismatch at index " & INTEGER'IMAGE(index));
+                        check_equal(out_hash(index), test_hash(index),"Checking at index " & INTEGER'IMAGE(index));
                     END LOOP;
                     test_finished := '1';
             END CASE;            
