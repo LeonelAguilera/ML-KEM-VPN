@@ -55,9 +55,6 @@ ARCHITECTURE behavioral OF sample_ntt is
     SIGNAL xof_squeeze : STD_LOGIC;
     SIGNAL xof_out_ready : STD_LOGIC;
     SIGNAL xof_busy : STD_LOGIC;
-
-    -- debug signals
-    SIGNAL debug_byte_count : NATURAL RANGE 0 TO xof_in_bytes_total_c+5;
 BEGIN 
 
     -- -------------------------------------
@@ -119,9 +116,6 @@ BEGIN
                         -- read acknowledged -> increase absorb count
                         IF xof_absorb = '1' AND xof_next_in = '1' THEN
                             var_absorb_byte_cnt := var_absorb_byte_cnt + xof_in_len;
-                            -- REPORT  "byte_cnt: " & to_string(debug_byte_count) & LF &
-                            --         "xof_in_len: " & to_string(xof_in_len)  & LF &
-                            --         "new_absorb_len: " & to_string(new_absorb_len);
                             -- check for end of absorb
                             IF xof_in_len < xof_data_in_size_c THEN 
                                 state <= SQUEEZE;
@@ -129,7 +123,6 @@ BEGIN
                                 xof_squeeze <= '1';
                             END IF;
                         END IF;
-                        debug_byte_count <= var_absorb_byte_cnt;
 
                         -- apply current input data
                         new_absorb_len := 0;
