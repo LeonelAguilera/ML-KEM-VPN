@@ -195,6 +195,7 @@ ARCHITECTURE behavioral OF keccak IS
     SIGNAL flag_r_buff_read : STD_LOGIC;
     SIGNAL flag_permutation_done : STD_LOGIC;
     SIGNAL flag_squeeze_new : STD_LOGIC;
+
 BEGIN
     -- -------------------------------------
     -- SUB ENTITY DEFINITION
@@ -295,6 +296,7 @@ BEGIN
                     WHEN FULL => 
                         -- wait for permutation process to read buffer
                         IF flag_r_buff_read = '1' THEN
+                            absorb_state := READY;
                             flag_r_buff_full <= '0';
                             absorb_count := 0;
                             -- Fill up buffer with overflow from before
@@ -340,6 +342,7 @@ BEGIN
                 permutation_state := IDLE;
                 keccak_buffer <= (OTHERS => '0');
             ELSE 
+                flag_r_buff_read <= '0';
                 CASE permutation_state IS
                     WHEN IDLE => 
                         keccak_buffer <= keccak_buffer;
@@ -349,10 +352,12 @@ BEGIN
                             flag_r_buff_read <= '1';
                             round_index <= 0;
                             permutation_state := BUSY;
+                            flag_permutation_done <= '0';
                         ELSIF flag_squeeze_new = '1' THEN
                             -- start new permutation to create new output
                             round_index <= 0;
                             permutation_state := BUSY;
+                            flag_permutation_done <= '0';
                         END IF;
                     WHEN BUSY => 
                         keccak_buffer <= perm_out;
