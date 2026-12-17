@@ -180,7 +180,7 @@ BEGIN
     cbd_eta1 <= cbd3_out WHEN k_reg = 2 ELSE cbd2_out;     -- eta2 is always 2 -> cbd2_out
 
     -- SampleNTT(rho || i || j) = A_hat[j, i] = A_hat^T[i, j]
-    sn_b <= to_byte(j_cnt) & to_byte(i_cnt) & rho;         -- byte 32 = i, byte 33 = j
+    sn_b <= to_byte(j_cnt) & (to_byte(i_cnt) & rho);         -- byte 32 = i, byte 33 = j
 
     sample_i : ENTITY work.sample_ntt
         PORT MAP (

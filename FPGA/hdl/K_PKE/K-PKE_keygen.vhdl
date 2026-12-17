@@ -181,7 +181,7 @@ BEGIN
     -----------------------------------------------------------
     -- SampleNTT(rho || j || i) = A_hat[i, j]
     -----------------------------------------------------------
-    sn_b <= to_byte(i_cnt) & to_byte(j_cnt) & rho;         -- byte 32 = j, byte 33 = i
+    sn_b <= to_byte(i_cnt) & (to_byte(j_cnt) & rho);         -- byte 32 = j, byte 33 = i
 
     sample_i : ENTITY work.sample_ntt
         PORT MAP (
