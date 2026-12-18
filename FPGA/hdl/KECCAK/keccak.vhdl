@@ -254,7 +254,8 @@ BEGIN
                             flag_absorb_done <= '0';
                             overflow_count := 0;
                             -- read in data
-                            FOR index IN 0 TO in_len*8-1 LOOP
+                            FOR index IN 0 TO data_in_len*8-1 LOOP
+                              IF index < in_len*8 THEN
                                 IF absorb_count < rate THEN
                                     -- main buffer
                                     rate_buffer(absorb_count) <= data_in(index/8)(index MOD 8);
@@ -264,6 +265,7 @@ BEGIN
                                     rate_overflow_buff(overflow_count) <= data_in(index/8)(index MOD 8);
                                     overflow_count := overflow_count + 1;
                                 END IF;
+                              END IF;
                             END LOOP;
                             -- Check for end of absorb
                             IF in_len < data_in_size THEN
@@ -274,24 +276,43 @@ BEGIN
                         -- Extra padding for SHA-3
                         CASE mode IS 
                             WHEN mode_h | mode_g => 
-                                rate_buffer(absorb_count + 1 DOWNTO absorb_count) <= "10"; -- inverse padding for LSB logic
+                                --rate_buffer(absorb_count + 1 DOWNTO absorb_count) <= "10"; -- inverse padding for LSB logic
+                                rate_buffer(absorb_count)     <= '0';
+                                rate_buffer(absorb_count + 1) <= '1';
                                 absorb_count := absorb_count + 2;
                             WHEN OTHERS => 
-                                rate_buffer(absorb_count + 3 DOWNTO absorb_count) <= "1111"; 
+                                --rate_buffer(absorb_count + 3 DOWNTO absorb_count) <= "1111"; 
+                                rate_buffer(absorb_count)     <= '1';
+                                rate_buffer(absorb_count + 1) <= '1';
+                                rate_buffer(absorb_count + 2) <= '1';
+                                rate_buffer(absorb_count + 3) <= '1';
                                 absorb_count := absorb_count + 4;
                         END CASE;
 
                         -- pad 10*1
                         rate_buffer(absorb_count) <= '1'; -- first 1
                         absorb_count := absorb_count + 1;
-                        WHILE absorb_count < rate LOOP
-                            IF absorb_count = rate-1 THEN
-                                rate_buffer(absorb_count) <= '1'; -- last 1
-                            ELSE 
-                                rate_buffer(absorb_count) <= '0'; -- fill up with zeros
+                        --WHILE absorb_count < rate LOOP
+                         --   IF absorb_count = rate-1 THEN
+                           --     rate_buffer(absorb_count) <= '1'; -- last 1
+                            --ELSE 
+                             --   rate_buffer(absorb_count) <= '0'; -- fill up with zeros
+                            --END IF;
+                            --absorb_count := absorb_count + 1;
+                        --END LOOP;
+                        padding_count := absorb_count;
+                        FOR index IN 0 TO max_rate-1 LOOP
+                            IF index >= padding_count AND index < rate THEN
+                                IF index = rate-1 THEN
+                                    rate_buffer(index) <= '1';
+                                ELSE
+                                    rate_buffer(index) <= '0';
+                                END IF;
                             END IF;
-                            absorb_count := absorb_count + 1;
                         END LOOP;
+                        IF absorb_count < rate THEN
+                            absorb_count := rate;
+                        END IF;
                         flag_padding_done <= '1';
                     WHEN FULL => 
                         -- wait for permutation process to read buffer
@@ -300,18 +321,26 @@ BEGIN
                             flag_r_buff_full <= '0';
                             absorb_count := 0;
                             -- Fill up buffer with overflow from before
-                            FOR index IN 0 TO overflow_count-1 LOOP
-                                rate_buffer(absorb_count) <= rate_overflow_buff(absorb_count);
-                                absorb_count := absorb_count + 1;
-                            END LOOP;
+                            --FOR index IN 0 TO overflow_count-1 LOOP
+                            --    rate_buffer(absorb_count) <= rate_overflow_buff(absorb_count);
+                            --    absorb_count := absorb_count + 1;
+                            --END LOOP;
                             -- Check if absorb is done
+                            
+                            -- new loop
+                            FOR index IN 0 TO data_in_size*8-1 LOOP
+                                IF index < overflow_count THEN
+                                    rate_buffer(index) <= rate_overflow_buff(index);
+                                END IF;
+                            END LOOP;
+                            absorb_count := overflow_count;
                             IF flag_padding_done = '1' THEN
                                 flag_absorb_done <= '1'; --> used by squeeze to check if squeeze is allowed
                                 flag_padding_done <= '0';
                             END IF;
                         END IF;
                     WHEN OTHERS =>
-                        absorb_state := READY;
+                        --absorb_state := READY;
                 END CASE;
 
                 -- check if rate_buffer is full
@@ -348,7 +377,13 @@ BEGIN
                         keccak_buffer <= keccak_buffer;
                         IF flag_r_buff_full = '1' THEN
                             -- read rate buffer into keccak state
-                            keccak_buffer(rate-1 DOWNTO 0) <= keccak_buffer(rate-1 DOWNTO 0) XOR rate_buffer(rate-1 DOWNTO 0);
+                            --keccak_buffer(rate-1 DOWNTO 0) <= keccak_buffer(rate-1 DOWNTO 0) XOR rate_buffer(rate-1 DOWNTO 0);
+     
+                        FOR index IN 0 TO max_rate-1 LOOP
+                            IF index < rate THEN
+                                keccak_buffer(index) <= keccak_buffer(index) XOR rate_buffer(index);
+                            END IF;
+                        END LOOP;
                             flag_r_buff_read <= '1';
                             round_index <= 0;
                             permutation_state := BUSY;
@@ -401,8 +436,9 @@ BEGIN
                 END IF;
 
                 IF var_out_ready = '0' AND flag_permutation_done = '1' AND flag_absorb_done = '1' THEN
-                    -- copy data from keccak string to output buffer
-                    WHILE output_count < data_out_size*8 AND var_flag_squeeze_new = '0' LOOP
+                FOR STEP IN 0 TO data_out_size*8 LOOP    
+                -- copy data from keccak string to output buffer
+                    IF output_count < data_out_size*8 AND var_flag_squeeze_new = '0' THEN
                         -- check if keccak string has been entirely read
                         IF index_count < rate THEN
                             data_out(output_count/8)(output_count MOD 8) <= keccak_buffer(index_count);
@@ -412,7 +448,8 @@ BEGIN
                             index_count := 0;
                             var_flag_squeeze_new := '1';
                         END IF;
-                    END LOOP;
+                    END IF;
+                END LOOP;
                     -- check if output buffer is full
                     IF output_count = data_out_size*8 THEN
                         var_out_ready := '1';
