@@ -396,9 +396,11 @@ BEGIN
                 IF squeeze = '1' AND out_ready = '1' THEN
                     var_out_ready := '0';
                 END IF;
+                IF var_flag_squeeze_new = '1' AND flag_permutation_done = '0' THEN
+                    var_flag_squeeze_new := '0';
+                END IF;
 
                 IF var_out_ready = '0' AND flag_permutation_done = '1' AND flag_absorb_done = '1' THEN
-                    var_flag_squeeze_new := '0';
                     -- copy data from keccak string to output buffer
                     WHILE output_count < data_out_size*8 AND var_flag_squeeze_new = '0' LOOP
                         -- check if keccak string has been entirely read

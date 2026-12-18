@@ -108,6 +108,7 @@ BEGIN
                             absorb_done := '0';
                             xof_in_len <= 0;
                             var_absorb_byte_cnt := 0;
+                            coeff_cnt <= 0;
                         END IF;
                     WHEN ABSORB => ---------------------------------
                         xof_absorb <= '1';
