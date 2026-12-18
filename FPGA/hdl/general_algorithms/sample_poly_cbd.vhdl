@@ -49,9 +49,12 @@ BEGIN
                 END IF;
             END LOOP;
             diff := x-y;
-
-            f(coeff_index) <= STD_LOGIC_VECTOR(TO_UNSIGNED(diff, COEFF_WL)) when (diff >= 0) else
-                              STD_LOGIC_VECTOR(TO_UNSIGNED(diff + MLKEM_Q, COEFF_WL));
+            
+            IF diff >= 0 THEN
+                f(coeff_index) <= STD_LOGIC_VECTOR(TO_UNSIGNED(diff, COEFF_WL));
+            ELSE
+                f(coeff_index) <= STD_LOGIC_VECTOR(TO_UNSIGNED(diff + MLKEM_Q, COEFF_WL));
+            END IF;
         END LOOP;
     END PROCESS;
 

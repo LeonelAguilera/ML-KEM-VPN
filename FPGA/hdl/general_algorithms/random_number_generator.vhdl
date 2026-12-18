@@ -59,7 +59,9 @@ BEGIN
             next_data := '0';
             FOR i IN 3 DOWNTO 0 LOOP
                 next_data := next_data OR jitter_measure_done(i);
-                rand_bits := rand_bits XOR (jitter_counter(i) AND jitter_measure_done(i));
+                IF jitter_measure_done(i) = '1' THEN 
+                    rand_bits := rand_bits XOR jitter_counter(i);
+                END IF;
             END LOOP;
             IF next_data = '1' THEN
                 seed(seed'HIGH DOWNTO 2) <= seed(seed'HIGH - 2 DOWNTO 0);

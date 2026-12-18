@@ -34,6 +34,7 @@ synthesis/incremental_db/
 synthesis/output_files/
 synthesis/*.bak
 synthesis/*.qws
+FPGA/synthesis/**
 
 ## temporary files
 *.rpt
