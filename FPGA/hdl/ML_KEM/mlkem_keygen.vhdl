@@ -50,6 +50,15 @@ ARCHITECTURE behavioral OF mlkem_keygen IS
     SIGNAL keccak_out_ready: STD_LOGIC;
     
     SIGNAL keccak_in_count: INTEGER RANGE 0 TO (((384 * max_k_value) + 32) / 32);
+
+    FUNCTION get_block(arr : byte_array_t; idx : NATURAL) RETURN byte_array_t IS
+        VARIABLE result : byte_array_t(31 DOWNTO 0);
+    BEGIN
+        FOR j IN 0 TO 31 LOOP
+            result(j) := arr(32 * idx + j);
+        END LOOP;
+        RETURN result;
+    END FUNCTION;
 BEGIN
     kpke: ENTITY work.kpke_keygen
         PORT MAP (
@@ -114,7 +123,7 @@ BEGIN
                         IF keccak_in_count /= 0 THEN
                             IF keccak_next_in = '1' THEN
                                 keccak_in_count <= keccak_in_count - 1;
-                                keccak_data_in <= ek_buffer((32 * (((12 * k) + 1) - keccak_in_count + 1)) - 1 DOWNTO (32 * (((12 * k) + 1) - keccak_in_count)));
+                                keccak_data_in <= get_block(ek_buffer, ((12 * k) + 1) - keccak_in_count);
                                 keccak_absorb <= '1';
                             ELSE
                                 keccak_absorb <= '0';
@@ -125,14 +134,14 @@ BEGIN
 
                     WHEN key_gen_done =>
                         IF ek_counter /= 0 THEN
-                            ek <= ek_buffer((32 * (((12 * k) + 1) - ek_counter + 1)) - 1 DOWNTO (32 * (((12 * k) + 1) - ek_counter)));
+                            ek <= get_block(ek_buffer, ((12 * k) + 1) - ek_counter);
                         END IF;
 
                         CASE dk_state IS
                             WHEN print_dk =>
                                 done <= '1';
                                 dk_counter <= dk_counter - 1;
-                                dk <= dk_buffer((32 * ((12 * k) - dk_counter + 1)) - 1 DOWNTO (32 * ((12 * k) - ek_counter)));
+                                dk <= get_block(dk_buffer, ((12 * k) - 1) - dk_counter);
                                 IF dk_counter = 0 THEN
                                     dk_counter <= ((12 * k) + 1) - 1;
                                     dk_state <= print_ek;
@@ -141,7 +150,7 @@ BEGIN
                             WHEN print_ek =>
                                 keccak_squeeze <= '0';
                                 dk_counter <= dk_counter - 1;
-                                dk <= ek_buffer((32 * (((12 * k) + 1) - dk_counter + 1)) - 1 DOWNTO (32 * (((12 * k) + 1) - ek_counter)));
+                                dk <= get_block(ek_buffer, (12 * k) - dk_counter);
                                 IF dk_counter = 0 THEN
                                     dk_counter <= 1 - 1;
                                     dk_state <= print_ek;
