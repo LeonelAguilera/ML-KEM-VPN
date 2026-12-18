@@ -254,7 +254,7 @@ BEGIN
                             flag_absorb_done <= '0';
                             overflow_count := 0;
                             -- read in data
-                            FOR index IN 0 TO data_in_len*8-1 LOOP
+                            FOR index IN 0 TO data_in_size*8-1 LOOP
                               IF index < in_len*8 THEN
                                 IF absorb_count < rate THEN
                                     -- main buffer
